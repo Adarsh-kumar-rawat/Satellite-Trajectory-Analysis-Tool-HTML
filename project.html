@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Satellite Trajectory Analysis</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+<style>
+    body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        background: #f9f9fc;
+        color: #222;
+        margin: 0;
+        padding: 0;
+    }
+    .container {
+        max-width: 1150px;
+        padding: 24px;
+        margin: 0 auto;
+    }
+    h1 {
+        font-size: 1.65em;
+        font-weight: 600;
+        margin-bottom: 0.25em;
+        color: #278cf2;
+        letter-spacing: .03em;
+    }
+    .subtitle {
+        color: #666;
+        font-size: 1em;
+        margin-bottom: 2em;
+    }
+    .main-layout {
+        display: flex;
+        gap: 32px;
+        align-items: flex-start;
+        justify-content: flex-start;
+    }
+    .visualization-panel {
+        flex: 2;
+        display: flex;
+        flex-direction: column;
+        gap: 30px;
+        min-width: 300px;
+        max-width: 680px;
+    }
+    #canvas3d {
+        width: 100%;
+        min-width: 260px;
+        height: 320px;
+        background: #e9eef8;
+        box-shadow: 0 1px 4px #d1d9e6;
+    }
+    #altitudeChart {
+        width: 100% !important;
+        max-width: 600px;
+        min-width: 220px;
+        height: 220px !important;
+        background: #e9eef8;
+        margin-top: 0;
+        box-shadow: 0 1px 4px #d1d9e6;
+        display: block;
+    }
+    .controls {
+        flex: 1;
+        min-width: 200px;
+        max-width: 300px;
+        background: #fff;
+        padding: 20px 26px 16px 18px;
+        box-shadow: 0 1px 4px #d1d9e6;
+    }
+    .control-group {
+        margin-bottom: 18px;
+    }
+    .control-group h3 {
+        color: #278cf2;
+        font-size: 1.07em;
+        margin-bottom: 12px;
+        margin-top: 0;
+        font-weight: 500;
+    }
+    .slider-control {
+        margin-bottom: 16px;
+    }
+    .slider-label {
+        font-size: .97em;
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 5px;
+        color: #333;
+    }
+    .slider-label-value {
+        color: #278cf2;
+        font-weight: 600;
+    }
+    input[type="range"] {
+        width: 100%;
+        height: 3px;
+        background: #e0e0e0;
+        border-radius: 1px;
+        outline: none;
+        margin: 0;
+        margin-bottom: 2px;
+        padding: 0;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #278cf2;
+        cursor: pointer;
+        box-shadow: none;
+        border: none;
+    }
+    input[type="range"]::-moz-range-thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #278cf2;
+        cursor: pointer;
+        border: none;
+    }
+    .button-group button {
+        width: 100%;
+        padding: 9px 0;
+        margin: 7px 0;
+        background: #278cf2;
+        border: none;
+        color: #fff;
+        font-weight: 600;
+        border-radius: 2px;
+        font-size: 1em;
+        cursor: pointer;
+        box-shadow: none;
+        transition: background 0.2s;
+    }
+    .button-group button:hover {
+        background: #176ec1;
+    }
+    .checkbox-control {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: .97em;
+        color: #333;
+        padding: 8px 0 0 0;
+        margin-bottom: 0;
+    }
+    .status-bar {
+        margin-top: 18px;
+        padding: 7px 0;
+        font-size: 1em;
+        color: #278cf2;
+        background: #f3f6fa;
+        text-align: center;
+        letter-spacing: .04em;
+        border-top: 1px solid #e1e7ee;
+    }
+    @media (max-width: 900px) {
+        .main-layout {
+            flex-direction: column;
+        }
+        .controls, .visualization-panel {
+            max-width: 100%;
+        }
+        #altitudeChart, #canvas3d {
+            min-width: 0;
+            max-width: 100%;
+        }
+    }
+</style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>Satellite Trajectory Analysis</h1>
+        <div class="subtitle">Interactive orbital 3D view & altitude profile</div>
+    </header>
+    <div class="main-layout">
+        <div class="visualization-panel">
+            <div id="canvas3d"></div>
+            <canvas id="altitudeChart"></canvas>
+        </div>
+        <div class="controls">
+            <div class="control-group">
+                <h3>Parameters</h3>
+                <div class="slider-control">
+                    <div class="slider-label"><span>Semi-Major Axis (km)</span><span class="slider-label-value" id="aValue">10000</span></div>
+                    <input type="range" id="semiMajorAxis" min="6500" max="50000" value="10000" step="100">
+                </div>
+                <div class="slider-control">
+                    <div class="slider-label"><span>Eccentricity</span><span class="slider-label-value" id="eValue">0.10</span></div>
+                    <input type="range" id="eccentricity" min="0" max="0.9" value="0.1" step="0.01">
+                </div>
+                <div class="slider-control">
+                    <div class="slider-label"><span>Inclination (°)</span><span class="slider-label-value" id="iValue">90</span></div>
+                    <input type="range" id="inclination" min="0" max="180" value="90" step="1">
+                </div>
+                <div class="slider-control">
+                    <div class="slider-label"><span>RAAN (°)</span><span class="slider-label-value" id="raanValue">40</span></div>
+                    <input type="range" id="raan" min="0" max="360" value="40" step="1">
+                </div>
+                <div class="slider-control">
+                    <div class="slider-label"><span>Argument of Perigee (°)</span><span class="slider-label-value" id="omegaValue">1</span></div>
+                    <input type="range" id="argPerigee" min="0" max="360" value="1" step="1">
+                </div>
+                <div class="slider-control">
+                    <div class="slider-label"><span>Mean Anomaly (°)</span><span class="slider-label-value" id="mValue">1</span></div>
+                    <input type="range" id="meanAnomaly" min="0" max="360" value="1" step="1">
+                </div>
+            </div>
+            <div class="button-group">
+                <button onclick="exportCSV()">Save Data (CSV)</button>
+                <button onclick="saveOrbitPlot()">Save Orbit Plot (PNG)</button>
+                <button onclick="saveAltitudePlot()">Save Altitude Plot (PNG)</button>
+            </div>
+            <div class="checkbox-control">
+                <input type="checkbox" id="lockYAxis">
+                <label for="lockYAxis">Lock altitude Y-axis</label>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar" id="statusBar">Ready</div>
+</div>
+<script>
+/* --- JS logic as before, unchanged --- */
+const EARTH_RADIUS_KM = 6378.137;
+const EARTH_MU = 398600.4418;
+const ORBIT_SAMPLES = 400;
+let scene, camera, renderer, orbitLine, earth;
+let altitudeChart;
+let yAxisLimits = { min: null, max: null };
+function initThreeJS() {
+    const container = document.getElementById('canvas3d');
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe9eef8);
+    camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+    camera.position.set(3, 2, 4);
+    camera.lookAt(0, 0, 0);
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(renderer.domElement);
+    const ambientLight = new THREE.AmbientLight(0x404040);
+    scene.add(ambientLight);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight.position.set(5, 3, 5);
+    scene.add(directionalLight);
+    const earthGeometry = new THREE.SphereGeometry(1, 32, 32);
+    const earthMaterial = new THREE.MeshPhongMaterial({
+        color: 0x278cf2,
+        transparent: true,
+        opacity: 0.09
+    });
+    earth = new THREE.Mesh(earthGeometry, earthMaterial);
+    scene.add(earth);
+    const gridHelper = new THREE.GridHelper(10, 10, 0xaec8e9, 0xe9eef8);
+    scene.add(gridHelper);
+    window.addEventListener('resize', onWindowResize);
+    animate();
+}
+function onWindowResize() {
+    const container = document.getElementById('canvas3d');
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+}
+function animate() {
+    requestAnimationFrame(animate);
+    if (earth) earth.rotation.y += 0.001;
+    renderer.render(scene, camera);
+}
+function initAltitudeChart() {
+    const ctx = document.getElementById('altitudeChart').getContext('2d');
+    altitudeChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Altitude',
+                data: [],
+                borderColor: '#278cf2',
+                backgroundColor: 'rgba(39,140,242, 0.10)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                title: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    title: { display: true, text: 'Time (minutes)', color: '#888' },
+                    ticks: { color: '#888' },
+                    grid: { color: 'rgba(50,110,210,0.05)' }
+                },
+                y: {
+                    title: { display: true, text: 'Altitude (km)', color: '#888' },
+                    ticks: { color: '#888' },
+                    grid: { color: 'rgba(50,110,210,0.06)' }
+                }
+            }
+        }
+    });
+}
+function degToRad(deg) {
+    return deg * Math.PI / 180;
+}
+function calculateOrbitalPeriod(a) {
+    return 2 * Math.PI * Math.sqrt(Math.pow(a, 3) / EARTH_MU) / 60;
+}
+function calculateOrbitPosition(a, e, i, raan, omega, M, t) {
+    const aRatio = a / EARTH_RADIUS_KM;
+    const E = solveKeplersEquation(degToRad(M), e, t);
+    const cosE = Math.cos(E);
+    const sinE = Math.sin(E);
+    const r = aRatio * (1 - e * cosE);
+    const xOrb = aRatio * (cosE - e);
+    const yOrb = aRatio * Math.sqrt(1 - e * e) * sinE;
+    const cosOmega = Math.cos(degToRad(omega));
+    const sinOmega = Math.sin(degToRad(omega));
+    const cosRaan = Math.cos(degToRad(raan));
+    const sinRaan = Math.sin(degToRad(raan));
+    const cosI = Math.cos(degToRad(i));
+    const sinI = Math.sin(degToRad(i));
+    const x = (cosRaan * cosOmega - sinRaan * sinOmega * cosI) * xOrb +
+        (-cosRaan * sinOmega - sinRaan * cosOmega * cosI) * yOrb;
+    const y = (sinRaan * cosOmega + cosRaan * sinOmega * cosI) * xOrb +
+        (-sinRaan * sinOmega + cosRaan * cosOmega * cosI) * yOrb;
+    const z = (sinOmega * sinI) * xOrb + (cosOmega * sinI) * yOrb;
+    return { x, y, z };
+}
+function solveKeplersEquation(M, e, t) {
+    const Mtrue = M + 2 * Math.PI * t;
+    let E = Mtrue;
+    for (let i = 0; i < 10; i++) {
+        E = Mtrue + e * Math.sin(E);
+    }
+    return E;
+}
+function updateVisualization() {
+    const a = parseFloat(document.getElementById('semiMajorAxis').value);
+    const e = parseFloat(document.getElementById('eccentricity').value);
+    const i = parseFloat(document.getElementById('inclination').value);
+    const raan = parseFloat(document.getElementById('raan').value);
+    const omega = parseFloat(document.getElementById('argPerigee').value);
+    const M = parseFloat(document.getElementById('meanAnomaly').value);
+    document.getElementById('aValue').textContent = a;
+    document.getElementById('eValue').textContent = e.toFixed(2);
+    document.getElementById('iValue').textContent = i;
+    document.getElementById('raanValue').textContent = raan;
+    document.getElementById('omegaValue').textContent = omega;
+    document.getElementById('mValue').textContent = M;
+    if (orbitLine) scene.remove(orbitLine);
+    const points = [];
+    const altitudes = [];
+    const times = [];
+    const period = calculateOrbitalPeriod(a);
+    for (let idx = 0; idx <= ORBIT_SAMPLES; idx++) {
+        const t = idx / ORBIT_SAMPLES;
+        const pos = calculateOrbitPosition(a, e, i, raan, omega, M, t);
+        points.push(new THREE.Vector3(pos.x, pos.z, pos.y));
+        const dist = Math.sqrt(pos.x * pos.x + pos.y * pos.y + pos.z * pos.z) * EARTH_RADIUS_KM;
+        altitudes.push(dist - EARTH_RADIUS_KM);
+        times.push(t * period);
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const material = new THREE.LineBasicMaterial({ color: 0x278cf2, linewidth: 2 });
+    orbitLine = new THREE.Line(geometry, material);
+    scene.add(orbitLine);
+    updateAltitudeChart(times, altitudes, period);
+    setStatus('Visualization updated');
+}
+function updateAltitudeChart(times, altitudes, period) {
+    const perigee = Math.min(...altitudes);
+    const apogee = Math.max(...altitudes);
+    altitudeChart.data.labels = times.map(t => t.toFixed(2));
+    altitudeChart.data.datasets[0].data = altitudes;
+    const lockYAxis = document.getElementById('lockYAxis').checked;
+    if (lockYAxis) {
+        if (yAxisLimits.min === null) {
+            yAxisLimits.min = perigee;
+            yAxisLimits.max = apogee;
+        }
+        altitudeChart.options.scales.y.min = yAxisLimits.min;
+        altitudeChart.options.scales.y.max = yAxisLimits.max;
+    } else {
+        yAxisLimits = { min: null, max: null };
+        const padding = (apogee - perigee) * 0.05 || 50;
+        altitudeChart.options.scales.y.min = perigee - padding;
+        altitudeChart.options.scales.y.max = apogee + padding;
+    }
+    altitudeChart.update();
+}
+function exportCSV() {
+    const a = parseFloat(document.getElementById('semiMajorAxis').value);
+    const e = parseFloat(document.getElementById('eccentricity').value);
+    const i = parseFloat(document.getElementById('inclination').value);
+    const raan = parseFloat(document.getElementById('raan').value);
+    const omega = parseFloat(document.getElementById('argPerigee').value);
+    const M = parseFloat(document.getElementById('meanAnomaly').value);
+    const period = calculateOrbitalPeriod(a);
+    let csv = 'time_min,altitude_km\n';
+    for (let idx = 0; idx <= ORBIT_SAMPLES; idx++) {
+        const t = idx / ORBIT_SAMPLES;
+        const pos = calculateOrbitPosition(a, e, i, raan, omega, M, t);
+        const dist = Math.sqrt(pos.x * pos.x + pos.y * pos.y + pos.z * pos.z) * EARTH_RADIUS_KM;
+        const alt = dist - EARTH_RADIUS_KM;
+        csv += `${(t * period).toFixed(6)},${alt.toFixed(6)}\n`;
+    }
+    csv += '\nParameter,Value,Unit\n';
+    csv += `Semi-Major Axis,${a.toFixed(2)},km\n`;
+    csv += `Eccentricity,${e.toFixed(6)},-\n`;
+    csv += `Inclination,${i.toFixed(2)},degrees\n`;
+    csv += `RAAN,${raan.toFixed(2)},degrees\n`;
+    csv += `Argument of Perigee,${omega.toFixed(2)},degrees\n`;
+    csv += `Mean Anomaly,${M.toFixed(2)},degrees\n`;
+    csv += `Orbital Period,${period.toFixed(2)},minutes\n`;
+    downloadFile(csv, 'orbit_data.csv', 'text/csv');
+    setStatus('CSV exported successfully');
+}
+function saveOrbitPlot() {
+    renderer.render(scene, camera);
+    const dataURL = renderer.domElement.toDataURL('image/png');
+    downloadFile(dataURL, 'orbit_plot.png', 'image/png', true);
+    setStatus('Orbit plot saved');
+}
+function saveAltitudePlot() {
+    const dataURL = altitudeChart.toBase64Image();
+    downloadFile(dataURL, 'altitude_plot.png', 'image/png', true);
+    setStatus('Altitude plot saved');
+}
+function downloadFile(data, filename, type, isDataURL = false) {
+    const blob = isDataURL ? dataURItoBlob(data) : new Blob([data], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+function dataURItoBlob(dataURI) {
+    const byteString = atob(dataURI.split(',')[1]);
+    const mimeString = dataURI.split(',')[0].split(':')[1].split(';')[0];
+    const ab = new ArrayBuffer(byteString.length);
+    const ia = new Uint8Array(ab);
+    for (let i = 0; i < byteString.length; i++) {
+        ia[i] = byteString.charCodeAt(i);
+    }
+    return new Blob([ab], { type: mimeString });
+}
+function setStatus(msg) {
+    document.getElementById('statusBar').textContent = msg;
+}
+document.querySelectorAll('input[type="range"]').forEach(slider => {
+    slider.addEventListener('input', updateVisualization);
+});
+document.getElementById('lockYAxis').addEventListener('change', updateVisualization);
+window.addEventListener('load', () => {
+    initThreeJS();
+    setTimeout(() => {
+        initAltitudeChart();
+        updateVisualization();
+    }, 200);
+});
+</script>
+</body>
+</html>
